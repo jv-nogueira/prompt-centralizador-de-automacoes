@@ -160,12 +160,16 @@ function ConvertTo-DadosLegiveisContaAD {
     # As chaves (rótulos) são os textos exibidos na tela. Altere-os livremente
     # sem afetar a lógica de negócio, pois as opções do menu acessam este objeto
     # apenas para exibição (Format-List), não por nome de propriedade.
+
+    $esc = [char]27
+
     [PSCustomObject]@{
         'Nome completo'         = $UsuarioAD.Name
         'Login de rede'         = $UsuarioAD.SamAccountName
-        'Status da conta'       = if ($UsuarioAD.Enabled)              { 'Ativa' }         else { 'Desativada' }
-        'Conta bloqueada'       = if ($UsuarioAD.LockedOut)             { 'Sim' }           else { 'Nao' }
-        'Senha expirada'        = if ($UsuarioAD.PasswordExpired)       { 'Sim' }           else { 'Nao' }
+        'Descricao'             = $UsuarioAD.Description
+        'Status da conta'       = if ($UsuarioAD.Enabled)             { "$esc[32mHabilitado$esc[0m" } else { "$esc[31mDesabilitado$esc[0m" }
+        'Status de logon'       = if ($UsuarioAD.LockedOut)           { "$esc[31mBloqueado$esc[0m" }  else { "$esc[32mDesbloqueado$esc[0m" }
+        'Status da senha'        = if ($UsuarioAD.PasswordExpired)       { "$esc[31mExpirado$esc[0m" } else { "$esc[32mValido$esc[0m" } 
         'Senha nunca expira'    = if ($UsuarioAD.PasswordNeverExpires)  { 'Sim' }           else { 'Nao' }
         'Ultima troca de senha' = $ultimaAlteracaoSenha
         'Expiracao da senha'    = $dataExpiracao

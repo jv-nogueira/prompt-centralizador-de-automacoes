@@ -133,11 +133,11 @@ function Invoke-MenuProxy {
         Write-Host '[2] Ativar proxy'
         Write-Host '[3] Desabilitar proxy'
         Write-Host '[4] Limpar proxy'
-        Write-Host '[5] Voltar ao menu principal'
+        Write-Host '[0] Voltar ao menu principal'
 
 	Write-Host ''
 
-        $opcao = (Read-Host 'Digite 1, 2, 3, 4 ou 5').Trim()
+        $opcao = (Read-Host 'Escolha').Trim()
         switch ($opcao) {
             '1' {
                 try {
@@ -199,14 +199,14 @@ function Invoke-MenuProxy {
                     Write-Host "`n[ERRO] Nao foi possivel limpar todos os valores do proxy; verifique o estado atual: $($_.Exception.Message)" -ForegroundColor Red
                 }
             }
-            '5' {
+            '0' {
                 # Sair da funcao, nao apenas do switch; o menu principal continua aberto.
                 Write-Host 'Voltando ao menu principal...' -ForegroundColor Cyan
-                return
+                return 'VoltarAoMenu'
             }
             default {
                 # Rejeitar entradas desconhecidas sem alterar a configuracao.
-                Write-Host 'Opcao invalida. Digite 1, 2, 3, 4 ou 5.' -ForegroundColor Yellow
+                Write-Host 'Opcao invalida. Digite novamente' -ForegroundColor Yellow
             }
         }
     }

@@ -25,10 +25,10 @@ $raizProjeto = Split-Path -Parent $PSScriptRoot
 $modulos = @(
     (Join-Path $raizProjeto 'Compartilhados\AD-Helpers.ps1')
     (Join-Path $raizProjeto 'Compartilhados\Password-Helpers.ps1')
-    (Join-Path $raizProjeto 'Opcao-1-ConsultarRenovarLogin\Consultar-RenovarLogin.ps1')
-    (Join-Path $raizProjeto 'Opcao-2-CriarAssinatura\Criar-AssinaturaEmail.ps1')
-    (Join-Path $raizProjeto 'Opcao-3-GeradorSenha\Gerador-SenhaAD.ps1')
-    (Join-Path $raizProjeto 'Opcao-4-ConfigurarProxy\scripts\menu-proxy.ps1')
+    (Join-Path $raizProjeto 'Opcao-Enter-ConsultarRenovarLogin\Consultar-RenovarLogin.ps1')
+    (Join-Path $raizProjeto 'Opcao-1-CriarAssinatura\Criar-AssinaturaEmail.ps1')
+    (Join-Path $raizProjeto 'Opcao-2-GeradorSenha\Gerador-SenhaAD.ps1')
+    (Join-Path $raizProjeto 'Opcao-3-ConfigurarProxy\scripts\menu-proxy.ps1')
 )
 
 try {
@@ -51,12 +51,11 @@ catch {
 
 # Verificar dependencias antes de chamar cada ponto de entrada informa ao
 # mantenedor exatamente qual funcao ou helper precisa ser restaurado.
-$dependenciasOpcao1 = @(
+$dependenciasConsultaAD = @(
     'Initialize-ActiveDirectory'
     'Read-ContaADSelecionada'
     'Show-ContaAD'
-    'Read-EscolhaSimNao'
-    'Read-EscolhaTrocaNoProximoLogon'
+    'Read-EscolhaSimNaoOuVoltar'
     'Test-SecureStringIgual'
     'Read-SenhaManualConfirmada'
     'Read-SenhaParaRedefinicao'
@@ -65,10 +64,10 @@ $dependenciasOpcao1 = @(
     'New-ConfiguracaoSenhaPadrao'
     'New-SenhaTemporaria'
 )
-$dependenciasOpcao2 = @(
+$dependenciasAssinatura = @(
     'Invoke-CriarAssinaturaEmail'
 )
-$dependenciasOpcao3 = @(
+$dependenciasGeradorSenha = @(
     'Read-ComprimentoSenha'
     'Read-CategoriaSenha'
     'Format-ResumoConfiguracaoSenha'
@@ -79,7 +78,7 @@ $dependenciasOpcao3 = @(
     'Get-IndiceAleatorioSeguro'
     'Get-CaractereAleatorioSeguro'
 )
-$dependenciasOpcao4 = @(
+$dependenciasProxy = @(
     'Get-TargetProxyRegistryPath'
     'Set-ProxyRegistryValue'
     'Invoke-MenuProxy'
@@ -91,10 +90,11 @@ while ($true) {
     Write-Host '========================================' -ForegroundColor Cyan
     Write-Host '       GESTAO DE TAREFAS - MENU' -ForegroundColor Cyan
     Write-Host '========================================' -ForegroundColor Cyan
-    Write-Host '[1] Consultar login de rede'
-    Write-Host '[2] Criar assinatura de e-mail'
-    Write-Host '[3] Gerar senha aleatoria'
-    Write-Host '[4] Configurar proxy'
+    Write-Host ''
+    Write-Host '[Enter] Consultar login de rede'
+    Write-Host '[1] Criar assinatura de e-mail'
+    Write-Host '[2] Gerar senha aleatoria'
+    Write-Host '[3] Configurar proxy'
     Write-Host '[0] Sair'
 
     $opcao = (Read-Host "`nEscolha uma opcao").Trim()
@@ -102,64 +102,69 @@ while ($true) {
         break
     }
 
+    $pularPausaDeRetorno = $false
+
     try {
         switch ($opcao) {
-            '1' {
+            '' {
                 # Esta opcao consulta e pode alterar uma conta; RSAT so e
                 # inicializado dentro do respectivo fluxo de AD.
-                $faltantes = @($dependenciasOpcao1 | Where-Object {
+                $faltantes = @($dependenciasConsultaAD | Where-Object {
                     -not (Get-Command $_ -CommandType Function -ErrorAction SilentlyContinue)
                 })
 
                 if ($faltantes.Count -gt 0) {
-                    Write-Host "`n[ERRO] A Opcao 1 esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
+                    Write-Host "`n[ERRO] A consulta de conta esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
                 }
                 else {
-                    Invoke-ConsultarRenovarLogin
+                    $resultadoConsulta = Invoke-ConsultarRenovarLogin
+                    $pularPausaDeRetorno = $resultadoConsulta -is [string] -and $resultadoConsulta -eq 'VoltarAoMenu'
                 }
             }
-            '2' {
+            '1' {
                 # A verificacao evita invocar um modulo de assinatura ausente.
-                $faltantes = @($dependenciasOpcao2 | Where-Object {
+                $faltantes = @($dependenciasAssinatura | Where-Object {
                     -not (Get-Command $_ -CommandType Function -ErrorAction SilentlyContinue)
                 })
 
                 if ($faltantes.Count -gt 0) {
-                    Write-Host "`n[ERRO] A Opcao 2 esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
+                    Write-Host "`n[ERRO] A criacao da assinatura esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
                 }
                 else {
                     Invoke-CriarAssinaturaEmail
                 }
             }
-            '3' {
-                $faltantes = @($dependenciasOpcao3 | Where-Object {
+            '2' {
+                $faltantes = @($dependenciasGeradorSenha | Where-Object {
                     -not (Get-Command $_ -CommandType Function -ErrorAction SilentlyContinue)
                 })
 
                 if ($faltantes.Count -gt 0) {
-                    Write-Host "`n[ERRO] A Opcao 3 esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
+                    Write-Host "`n[ERRO] O gerador de senha esta incompleto. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
                 }
                 else {
-                    Invoke-GeradorSenha
+                    $resultadoGerador = Invoke-GeradorSenha
+                    $pularPausaDeRetorno = $resultadoGerador -is [string] -and $resultadoGerador -eq 'VoltarAoMenu'
                 }
             }
-            '4' {
+            '3' {
                 # O submenu de proxy e carregado como modulo; sua opcao 5 retorna
                 # desta funcao ao menu principal sem encerrar o processo PowerShell.
-                $faltantes = @($dependenciasOpcao4 | Where-Object {
+                $faltantes = @($dependenciasProxy | Where-Object {
                     -not (Get-Command $_ -CommandType Function -ErrorAction SilentlyContinue)
                 })
 
                 if ($faltantes.Count -gt 0) {
-                    Write-Host "`n[ERRO] A Opcao 4 esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
+                    Write-Host "`n[ERRO] A configuracao de proxy esta incompleta. Funcoes ausentes: $($faltantes -join ', ')." -ForegroundColor Red
                 }
                 else {
-                    Invoke-MenuProxy
+                    $resultadoProxy = Invoke-MenuProxy
+                    $pularPausaDeRetorno = $resultadoProxy -is [string] -and $resultadoProxy -eq 'VoltarAoMenu'
                 }
             }
             default {
                 # Nao tratar entrada desconhecida como uma opcao valida.
-                Write-Host "`nOpcao invalida. Escolha 0, 1, 2, 3 ou 4." -ForegroundColor Yellow
+                Write-Host "`nOpcao invalida. Pressione Enter ou escolha 0, 1, 2 ou 3." -ForegroundColor Yellow
             }
         }
     }
@@ -169,8 +174,8 @@ while ($true) {
         Write-Host "`n[ERRO] A opcao nao foi concluida: $($_.Exception.Message)" -ForegroundColor Red
     }
 
-    # Pausar permite ler mensagens e copiar senhas antes de Clear-Host.
-    if ($opcao -ne '0') {
+    # Pausar preserva mensagens; retornos explicitos ao menu dispensam outra confirmacao.
+    if ($opcao -ne '0' -and -not $pularPausaDeRetorno) {
         Read-Host "`nPressione Enter para voltar ao menu" | Out-Null
     }
 }

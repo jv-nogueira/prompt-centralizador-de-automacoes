@@ -8,14 +8,6 @@ COMO INICIAR
 Clique duas vezes em:
   Iniciar-Gestao-AD.bat
 
-Ou abra o CMD/PowerShell e execute:
-  cd I:\Equipe\Scripts\Gestao-Tarefas
-  .\Iniciar-Gestao-AD.bat
-
-O caminho da pasta pode estar em uma unidade local ou de rede. O menu calcula
-seus caminhos a partir dos proprios arquivos, sem depender da unidade atual.
-
-
 ESTRUTURA DO PROJETO
 --------------------
 Gestao-Tarefas\
@@ -56,14 +48,16 @@ OPCAO [1] - CONSULTAR / REDEFINIR SENHA DE REDE
 1. Informe o login de rede do colaborador (SamAccountName).
 2. O sistema consulta e exibe os dados formatados da conta.
 3. Escolha uma acao:
-     [1] Apenas consultar
-     [2] Redefinir senha temporaria
+     [Enter] Redefinir senha temporaria
      [0] Voltar ao menu
 4. Na redefinicao, escolha uma das formas:
-     [1] Gerar senha temporaria padrao de 10 caracteres.
-     [2] Digitar uma senha manualmente, com entrada oculta e confirmacao.
-5. Informe se a pessoa deve trocar a senha no proximo logon.
-6. Opcionalmente, escolha reativar/desbloquear a conta e confirme a operacao.
+     [Enter] Gerar senha temporaria padrao de 10 caracteres.
+     [1] Digitar uma senha manualmente, com entrada oculta e confirmacao.
+     [0] Voltar ao menu
+5. Deixar como padrão para a pessoa não trocar a senha no proximo logon e deixar como padrão para desbloquear a conta:
+     [Enter] Confirme a operacao
+     [1] Personalizar trocar a senha no próximo logon e desbloquear conta
+     [0] Voltar ao menu
 
 Senha manual:
   - E solicitada duas vezes com entrada oculta; as duas digitacoes precisam
@@ -88,22 +82,30 @@ OPCAO [2] - CRIAR ASSINATURA DE E-MAIL
 Executa o criador de assinatura e salva a imagem no perfil do operador.
 O template PNG e a fonte TTF devem permanecer na pasta da Opcao 2.
 
+[0] Voltar ao menu
+
 
 OPCAO [3] - GERAR SENHA
 -----------------------
-Esta opcao somente gera e exibe uma senha para o operador copiar e usar. Ela:
-  - Nao solicita login, nao importa RSAT e nao consulta nem altera o Active
-    Directory.
+
+1. Padrao: 10 caracteres; maiusculas, minusculas, numeros, simbolos (@#)
+  [Enter] Usar o padrao
+  [1]     Personalizar
+  [0]     Cancelar e voltar ao menu
+2. Senha gerada: JpsAE@5727
+  [Enter] Voltar ao menu
+  [1] Gerar outra senha
+
+Esta opcao somente gera e exibe uma senha. Ela:
   - Aceita comprimento de 8 a 30 caracteres; o padrao e 10.
   - Permite incluir maiusculas, minusculas, numeros e simbolos @#.
   - Usa geracao criptograficamente segura e garante ao menos um caractere de
     cada categoria selecionada.
   - Exclui caracteres ambiguos: l, o, I, O, 0 e 1.
-  - Nao salva a senha gerada em arquivo ou configuracao.
+  - Salva na área de transferência automaticamente
 
 As funcoes criptograficas ficam em Compartilhados\Password-Helpers.ps1. A
-Opcao 1 reutiliza o mesmo gerador para a senha temporaria, sem transferir
-responsabilidade de AD para a Opcao 3.
+Opcao 1 reutiliza o mesmo gerador para a senha temporaria.
 
 OPCAO [4] - CONFIGURAR PROXY
 ----------------------------
@@ -125,7 +127,6 @@ REQUISITOS E PERMISSOES
 -----------------------
 Requisitos gerais:
   - Windows 10/11 e Windows PowerShell 5.1.
-  - Acesso de leitura a pasta do projeto (inclusive em unidade de rede).
 
 Somente para a Opcao 1:
   - RSAT / modulo ActiveDirectory instalado e disponivel.
@@ -150,24 +151,4 @@ Para adicionar uma opcao:
      Core\Menu-Principal.ps1.
   4. Atualize esta estrutura e a documentacao da opcao neste README.
 
-Para alterar categorias ou caracteres de senha, edite
-Compartilhados\Password-Helpers.ps1. Para alterar a interacao e os prompts do
-gerador, edite Opcao-3-GeradorSenha\Gerador-SenhaAD.ps1.
-Para alterar o servidor proxy padrao ou as opcoes do submenu, edite
-Opcao-4-ConfigurarProxy\scripts\menu-proxy.ps1.
-
-
-ERROS E CODIGO DE SAIDA
------------------------
-O lancador Iniciar-Gestao-AD.bat inicia o menu com PowerShell sem perfil e
-captura o codigo de saida. O menu usa [Environment]::Exit() no erro de
-inicializacao para evitar o codigo 255 que ocorria com "exit 1" em alguns
-hosts do Windows PowerShell 5.1. Erros durante uma opcao sao exibidos e o
-menu permanece aberto para que o operador possa ler a mensagem.
-
-
-SUPORTE
--------
-Para permissoes ou politica de senhas do dominio, consulte o administrador
-responsavel pelo Active Directory.
 ==============================================================

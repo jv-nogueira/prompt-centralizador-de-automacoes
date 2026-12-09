@@ -5,9 +5,8 @@
 # RESPONSABILIDADE
 # ----------------
 # Esta opcao consulta a conta pelo SamAccountName e permite:
-#   [1] Apenas consultar
-#   [2] Redefinir senha temporaria
-#   [3] Reativar usuario sem alterar senha
+#   [Enter] Reativar login de rede
+#   [1] Redefinir senha temporaria
 #   [0] Voltar ao menu
 #
 # DEPENDENCIAS
@@ -92,10 +91,10 @@ function Show-ContaAD {
     ConvertTo-DadosLegiveisContaAD -UsuarioAD $UsuarioAD | Format-List | Out-Host
 }
 
-function Read-EscolhaSimNao {
+function Read-EscolhaSimNaoOuVoltar {
     <#
     .SYNOPSIS
-        Le uma resposta S/N e repete ate receber uma resposta reconhecida.
+        Le uma resposta S/N ou permite voltar sem iniciar alteracoes no AD.
 
     .PARAMETER Pergunta
         Texto especifico exibido ao operador.
@@ -106,19 +105,12 @@ function Read-EscolhaSimNao {
     )
 
     while ($true) {
-        $resposta = (Read-Host $Pergunta).Trim()
+        $resposta = (Read-Host "$Pergunta (S/N; 0 para voltar)").Trim()
         if ($resposta -match '^(s|sim)$') { return $true }
         if ($resposta -match '^(n|nao|não)$') { return $false }
-        Write-Host 'Resposta invalida. Digite S ou N.' -ForegroundColor Yellow
+        if ($resposta -eq '0') { return $null }
+        Write-Host 'Resposta invalida. Digite S, N ou 0.' -ForegroundColor Yellow
     }
-}
-
-function Read-EscolhaTrocaNoProximoLogon {
-    <#
-    .SYNOPSIS
-        Pergunta se o usuario devera trocar a senha no proximo logon.
-    #>
-    return Read-EscolhaSimNao -Pergunta 'Exigir troca da senha no proximo logon? (S/N)'
 }
 
 function Test-SecureStringIgual {
@@ -210,13 +202,13 @@ function Read-SenhaParaRedefinicao {
         Permite escolher entre senha temporaria gerada e senha manual.
     #>
     while ($true) {
-        Write-Host '[1] Gerar senha temporaria padrao'
-        Write-Host '[2] Digitar senha manual (confirmacao oculta)'
-        Write-Host '[0] Cancelar redefinicao'
+        Write-Host '[Enter] Gerar senha temporaria padrao'
+        Write-Host '[1]     Digitar senha manual (confirmacao oculta)'
+        Write-Host '[0]     Voltar ao menu'
         $opcao = (Read-Host 'Como deseja definir a senha?').Trim()
 
         switch ($opcao) {
-            '1' {
+            '' {
                 $textoSenha = New-SenhaTemporaria -Configuracao (New-ConfiguracaoSenhaPadrao)
                 $senhaSegura = ConvertTo-SecureString -String $textoSenha -AsPlainText -Force
                 return [PSCustomObject]@{
@@ -224,7 +216,7 @@ function Read-SenhaParaRedefinicao {
                     ExibirSenha  = $textoSenha
                 }
             }
-            '2' {
+            '1' {
                 $senhaSegura = Read-SenhaManualConfirmada
                 return [PSCustomObject]@{
                     SecureString = $senhaSegura
@@ -235,16 +227,54 @@ function Read-SenhaParaRedefinicao {
                 return $null
             }
             default {
-                Write-Host 'Opcao invalida. Escolha 0, 1 ou 2.' -ForegroundColor Yellow
+                Write-Host 'Opcao invalida. Pressione Enter, 1 ou 0.' -ForegroundColor Yellow
             }
         }
+    }
+}
+
+function Invoke-ReativarLoginSemAlterarSenhaAD {
+    <#
+    .SYNOPSIS
+        Desbloqueia e reativa o login sem alterar a senha atual da conta.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNull()]
+        $UsuarioAD
+    )
+
+    $usuario = [string]$UsuarioAD.SamAccountName
+
+    try {
+        Set-ADUser -Identity $usuario -ChangePasswordAtLogon $true -ErrorAction Stop
+        Set-ADUser -Identity $usuario -ChangePasswordAtLogon $false -ErrorAction Stop
+        Unlock-ADAccount -Identity $usuario -ErrorAction Stop
+
+        if (-not $UsuarioAD.Enabled) {
+            Enable-ADAccount -Identity $usuario -ErrorAction Stop
+        }
+    }
+    catch {
+        Write-Host "`n[ERRO] Falha ao reativar/desbloquear o login '$usuario': $($_.Exception.Message)" -ForegroundColor Red
+        return $null
+    }
+
+    Write-Host "`nLogin '$usuario' reativado/desbloqueado sem alterar a senha." -ForegroundColor Green
+
+    try {
+        return Get-ContaADPorLogin -Login $usuario
+    }
+    catch {
+        Write-Host "`n[ERRO] O login foi reativado, mas nao foi possivel atualizar os dados da conta: $($_.Exception.Message)" -ForegroundColor Red
+        return $null
     }
 }
 
 function Invoke-RedefinirSenhaAD {
     <#
     .SYNOPSIS
-        Redefine a senha e aplica as escolhas de logon e reativacao.
+        Redefine a senha com configuracao padrao ou personalizada da conta.
     #>
     param (
         [Parameter(Mandatory = $true)]
@@ -255,19 +285,59 @@ function Invoke-RedefinirSenhaAD {
     $senhaEscolhida = Read-SenhaParaRedefinicao
     if ($null -eq $senhaEscolhida) {
         Write-Host 'Redefinicao cancelada. Nenhuma senha foi alterada.' -ForegroundColor Yellow
-        return $null
+        return 'VoltarAoMenu'
     }
 
     $senhaSegura = $senhaEscolhida.SecureString
     $usuario = [string]$UsuarioAD.SamAccountName
     try {
-        $trocarNoProximoLogon = Read-EscolhaTrocaNoProximoLogon
-        $reativarDesbloquear = Read-EscolhaSimNao -Pergunta 'Reativar/desbloquear a conta agora? (S/N)'
-        $confirmar = Read-EscolhaSimNao -Pergunta "Confirmar redefinicao da senha de '$usuario'? (S/N)"
-        if (-not $confirmar) {
-            Write-Host 'Redefinicao cancelada. Nenhuma senha foi alterada.' -ForegroundColor Yellow
-            return $null
+        $opcoesRedefinicao = $null
+        while ($null -eq $opcoesRedefinicao) {
+            Write-Host "`nTroca no proximo logon: nao (padrao)"
+            Write-Host 'Desbloquear/reativar conta: sim (padrao)'
+            Write-Host ''
+            Write-Host '[Enter] Confirmar a operacao'
+            Write-Host '[1]     Personalizar troca no proximo logon e desbloqueio'
+            Write-Host '[0]     Voltar ao menu'
+            $opcao = (Read-Host 'Escolha').Trim()
+
+            switch ($opcao) {
+                '' {
+                    $opcoesRedefinicao = [PSCustomObject]@{
+                        TrocarNoProximoLogon = $false
+                        ReativarDesbloquear  = $true
+                    }
+                }
+                '1' {
+                    $trocarNoProximoLogon = Read-EscolhaSimNaoOuVoltar -Pergunta 'Exigir troca da senha no proximo logon?'
+                    if ($null -eq $trocarNoProximoLogon) {
+                        Write-Host 'Redefinicao cancelada. Nenhuma senha foi alterada.' -ForegroundColor Yellow
+                        return 'VoltarAoMenu'
+                    }
+
+                    $reativarDesbloquear = Read-EscolhaSimNaoOuVoltar -Pergunta 'Desbloquear/reativar a conta?'
+                    if ($null -eq $reativarDesbloquear) {
+                        Write-Host 'Redefinicao cancelada. Nenhuma senha foi alterada.' -ForegroundColor Yellow
+                        return 'VoltarAoMenu'
+                    }
+
+                    $opcoesRedefinicao = [PSCustomObject]@{
+                        TrocarNoProximoLogon = $trocarNoProximoLogon
+                        ReativarDesbloquear  = $reativarDesbloquear
+                    }
+                }
+                '0' {
+                    Write-Host 'Redefinicao cancelada. Nenhuma senha foi alterada.' -ForegroundColor Yellow
+                    return 'VoltarAoMenu'
+                }
+                default {
+                    Write-Host 'Opcao invalida. Pressione Enter, 1 ou 0.' -ForegroundColor Yellow
+                }
+            }
         }
+
+        $trocarNoProximoLogon = $opcoesRedefinicao.TrocarNoProximoLogon
+        $reativarDesbloquear = $opcoesRedefinicao.ReativarDesbloquear
 
         try {
             Set-ADAccountPassword -Identity $usuario -Reset -NewPassword $senhaSegura -ErrorAction Stop
@@ -323,44 +393,10 @@ function Invoke-RedefinirSenhaAD {
     }
 }
 
-function Invoke-ReativarUsuarioSemAlterarSenha {
-    <#
-    .SYNOPSIS
-        Reativa/desbloqueia o usuario no AD sem alterar a senha atual.
-    #>
-    param (
-        [Parameter(Mandatory = $true)]
-        [ValidateNotNull()]
-        $UsuarioAD
-    )
-
-    $usuario = [string]$UsuarioAD.SamAccountName
-
-    try {
-        Set-ADUser -Identity $usuario -ChangePasswordAtLogon $true -ErrorAction Stop
-        Set-ADUser -Identity $usuario -ChangePasswordAtLogon $false -ErrorAction Stop
-        Unlock-ADAccount -Identity $usuario -ErrorAction Stop
-    }
-    catch {
-        Write-Host "`n[ERRO] Falha ao reativar o usuario '$usuario': $($_.Exception.Message)" -ForegroundColor Red
-        return $null
-    }
-
-    Write-Host "`nUsuario '$usuario' reativado/desbloqueado sem alterar a senha." -ForegroundColor Green
-
-    try {
-        return Get-ContaADPorLogin -Login $usuario
-    }
-    catch {
-        Write-Host "`n[ERRO] Usuario reativado, mas nao foi possivel atualizar os dados exibidos: $($_.Exception.Message)" -ForegroundColor Red
-        return $null
-    }
-}
-
 function Invoke-ConsultarRenovarLogin {
     <#
     .SYNOPSIS
-        Executa a consulta de conta e oferece consulta, redefinicao ou reativacao.
+        Consulta a conta e oferece redefinicao de senha ou retorno ao menu.
     #>
     if (-not (Initialize-ActiveDirectory)) { return }
 
@@ -371,25 +407,29 @@ function Invoke-ConsultarRenovarLogin {
     Show-ContaAD -UsuarioAD $usuarioAD
 
     while ($true) {
-        Write-Host '[1] Apenas consultar'
-        Write-Host '[2] Redefinir senha temporaria'
-        Write-Host '[3] Reativar usuario sem alterar senha'
+        Write-Host '[Enter] Reativar login sem alterar a senha'
+        Write-Host '[1] Alterar a senha'
         Write-Host '[0] Voltar ao menu'
+	Write-Host ''
         $opcao = (Read-Host 'Escolha').Trim()
+	Write-Host ""
 
         switch ($opcao) {
-            '0' { return }
-            '1' { return }
-            '2' {
-                $usuarioAtualizado = Invoke-RedefinirSenhaAD -UsuarioAD $usuarioAD
+            '0' { return 'VoltarAoMenu' }
+	    '' {
+                $usuarioAtualizado = Invoke-ReativarLoginSemAlterarSenhaAD -UsuarioAD $usuarioAD
                 if ($null -ne $usuarioAtualizado) {
                     Write-Host "`n--- Dados atualizados ---" -ForegroundColor Green
                     Show-ContaAD -UsuarioAD $usuarioAtualizado
                 }
                 return
             }
-            '3' {
-                $usuarioAtualizado = Invoke-ReativarUsuarioSemAlterarSenha -UsuarioAD $usuarioAD
+            '1' {
+                $usuarioAtualizado = Invoke-RedefinirSenhaAD -UsuarioAD $usuarioAD
+                if ($usuarioAtualizado -is [string] -and $usuarioAtualizado -eq 'VoltarAoMenu') {
+                    return $usuarioAtualizado
+                }
+
                 if ($null -ne $usuarioAtualizado) {
                     Write-Host "`n--- Dados atualizados ---" -ForegroundColor Green
                     Show-ContaAD -UsuarioAD $usuarioAtualizado
@@ -397,7 +437,7 @@ function Invoke-ConsultarRenovarLogin {
                 return
             }
             default {
-                Write-Host 'Opcao invalida. Escolha 0, 1, 2 ou 3.' -ForegroundColor Yellow
+                Write-Host 'Opcao invalida. Digite novamente' -ForegroundColor Yellow
             }
         }
     }

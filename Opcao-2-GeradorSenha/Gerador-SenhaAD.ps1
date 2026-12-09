@@ -6,7 +6,8 @@
 # ----------------
 # Coleta as preferencias do operador no console, gera uma senha seguindo a
 # logica exata definida (alfabetos sem caracteres ambiguos e distribuicao por
-# etapas) e exibe o resultado na tela. Nao consulta nem altera o Active Directory.
+# etapas), exibe o resultado na tela e copia a senha para a area de transferencia.
+# Nao consulta nem altera o Active Directory.
 #
 # LOGICA DE GERACAO (ESPELHADA DO JS)
 # ------------------------------------
@@ -289,7 +290,7 @@ function Read-ConfiguracaoSenha {
         Write-Host "`nPadrao: $(Format-ResumoConfiguracaoSenha -Configuracao $configuracaoPadrao)"
         Write-Host '[Enter] Usar o padrao'
         Write-Host '[1]     Personalizar'
-        Write-Host '[0]     Cancelar e voltar ao menu'
+        Write-Host '[0]     Voltar ao menu principal'
         $opcao = (Read-Host 'Escolha').Trim()
 
         switch ($opcao) {
@@ -331,23 +332,41 @@ function Read-ConfiguracaoSenha {
 function Invoke-GeradorSenha {
     <#
     .SYNOPSIS
-        Gera uma senha local e a apresenta para copia pelo operador.
+        Gera uma senha local, copia-a para a area de transferencia e a exibe.
     #>
     $configuracao = Read-ConfiguracaoSenha
     if ($null -eq $configuracao) {
         Write-Host "`nOperacao cancelada. Nenhuma senha foi gerada." -ForegroundColor Yellow
-        return
+        return 'VoltarAoMenu'
     }
 
-    try {
-        $senha = New-SenhaTemporaria -Configuracao $configuracao
-    }
-    catch {
-        Write-Host "`n[ERRO] Nao foi possivel gerar a senha: $($_.Exception.Message)" -ForegroundColor Red
-        return
-    }
+    while ($true) {
+        try {
+            $senha = New-SenhaTemporaria -Configuracao $configuracao
+        }
+        catch {
+            Write-Host "`n[ERRO] Nao foi possivel gerar a senha: $($_.Exception.Message)" -ForegroundColor Red
+            return
+        }
 
-    Write-Host "`nConfiguracao: $(Format-ResumoConfiguracaoSenha -Configuracao $configuracao)" -ForegroundColor Cyan
-    Write-Host "Senha gerada: $senha" -ForegroundColor Green
-    Write-Host 'Copie a senha antes de voltar ao menu; ela nao sera armazenada pelo sistema.' -ForegroundColor Yellow
+        Write-Host "`nConfiguracao: $(Format-ResumoConfiguracaoSenha -Configuracao $configuracao)" -ForegroundColor Cyan
+        Write-Host "Senha gerada: $senha" -ForegroundColor Green
+
+        try {
+            Set-Clipboard -Value $senha -ErrorAction Stop
+            Write-Host 'Senha copiada para a area de transferencia.' -ForegroundColor Green
+        }
+        catch {
+            Write-Host "`n[ERRO] Nao foi possivel copiar a senha para a area de transferencia: $($_.Exception.Message)" -ForegroundColor Red
+        }
+
+        Write-Host '[Enter] Voltar ao menu'
+        Write-Host '[1]     Gerar outra senha'
+        while ($true) {
+            $opcao = (Read-Host 'Escolha').Trim()
+            if ([string]::IsNullOrWhiteSpace($opcao)) { return 'VoltarAoMenu' }
+            if ($opcao -eq '1') { break }
+            Write-Host 'Opcao invalida. Pressione Enter ou digite 1.' -ForegroundColor Yellow
+        }
+    }
 }
